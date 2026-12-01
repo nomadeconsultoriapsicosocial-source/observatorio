@@ -6,6 +6,7 @@ Solo usa la biblioteca estándar de Python: no hay que instalar nada.
 """
 
 import json
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -120,9 +121,10 @@ def consultar(params):
     params = dict(params, format="json")
     url = API + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "ObservatorioNomade/1.0"})
-    for intento in range(3):
+    print("Consultando:", params.get("mode"), params.get("timespan"))
+    for intento in range(2):
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=25) as r:
                 texto = r.read().decode("utf-8", errors="replace").strip()
             time.sleep(ESPERA)
             if not texto.startswith("{"):
@@ -157,11 +159,16 @@ def clasificar(titulo):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)
     ahora = datetime.now(timezone.utc)
     q = f"{BASE} {IDIOMAS}"
 
     # 1. Volumen diario de los últimos 14 días (y comparación con ayer).
-    linea = serie(consultar({"query": q, "mode": "timelinevolraw", "timespan": "14d"}))
+    primera = consultar({"query": q, "mode": "timelinevolraw", "timespan": "14d"})
+    if primera is None:
+        print("GDELT no responde ahora: se mantienen los datos anteriores.")
+        return
+    linea = serie(primera)
     por_dia = Counter()
     ult24 = prev24 = 0
     for f, v in linea:
