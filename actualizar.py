@@ -1,8 +1,9 @@
 """Observatorio Nómade de Movilidad Humana.
 
-Cada 15 minutos (desde GitHub Actions) consulta GDELT, una base abierta de
-prensa mundial, y guarda el resultado en datos.json para que la página lo lea.
-Solo usa la biblioteca estándar de Python: no hay que instalar nada.
+Cada 15 minutos (desde GitHub Actions) busca en Google News noticias sobre
+movilidad humana en español e inglés, las clasifica y guarda el resultado en
+datos.json para que la página lo lea. Solo usa la biblioteca estándar de
+Python: no hay que instalar nada.
 """
 
 import json
@@ -10,19 +11,21 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 
-API = "https://api.gdeltproject.org/api/v2/doc/doc"
-ESPERA = 6  # GDELT pide no más de una consulta cada 5 segundos
+RSS = "https://news.google.com/rss/search"
+EDICIONES = [  # (idioma, país, ceid)
+    ("es-419", "US", "US:es-419"),
+    ("es", "ES", "ES:es"),
+    ("en-US", "US", "US:en"),
+]
+BASE_ES = "(migrantes OR migración OR refugiados OR inmigrantes OR asilo)"
+BASE_EN = "(migrants OR migration OR refugees OR immigrants OR asylum)"
+DIAS_HISTORIAL = 14
 
-BASE = (
-    '(migrantes OR migración OR inmigrantes OR refugiados OR "solicitantes de asilo" '
-    'OR migrants OR migration OR immigrants OR refugees OR "asylum seekers")'
-)
-IDIOMAS = "(sourcelang:spanish OR sourcelang:english)"
-
-# Cada categoría: términos para GDELT y palabras para clasificar titulares.
 CATEGORIAS = [
     ("Leyes y políticas migratorias",
      '(ley OR reforma OR política OR law OR policy OR bill)',
@@ -62,7 +65,7 @@ CATEGORIAS = [
 # Países que se buscan en los titulares: nombres en español e inglés y su
 # posición aproximada (latitud, longitud) para el mapa.
 PAISES = {
-    "Estados Unidos": (["estados unidos", "ee.uu", "eeuu", "united states", " u.s.", " us "], 39, -98),
+    "Estados Unidos": (["estados unidos", "ee.uu", "eeuu", "united states", " u.s.", " usa "], 39, -98),
     "México": (["méxico", "mexico"], 23, -102),
     "Guatemala": (["guatemala"], 15.5, -90.3),
     "Honduras": (["honduras"], 15, -86.5),
@@ -93,7 +96,7 @@ PAISES = {
     "Libia": (["libia", "libya"], 27, 17),
     "Senegal": (["senegal"], 14.5, -14.5),
     "Mauritania": (["mauritania"], 20, -10.5),
-    "Mali": (["mali", "malí"], 17, -4),
+    "Mali": ([" mali ", " malí "], 17, -4),
     "Nigeria": (["nigeria"], 9, 8),
     "Sudán": (["sudán", "sudan"], 15, 30),
     "Etiopía": (["etiopía", "ethiopia"], 9, 39),
@@ -116,38 +119,22 @@ PAISES = {
 }
 
 
-def consultar(params):
-    """Hace una consulta a GDELT y devuelve el JSON, o None si falla."""
-    params = dict(params, format="json")
-    url = API + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"User-Agent": "ObservatorioNomade/1.0"})
-    print("Consultando:", params.get("mode"), params.get("timespan"))
+
+def leer_feed(consulta, edicion):
+    hl, gl, ceid = edicion
+    url = RSS + "?" + urllib.parse.urlencode(
+        {"q": consulta + " when:1d", "hl": hl, "gl": gl, "ceid": ceid})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 ObservatorioNomade/1.0"})
     for intento in range(2):
         try:
             with urllib.request.urlopen(req, timeout=25) as r:
-                texto = r.read().decode("utf-8", errors="replace").strip()
-            time.sleep(ESPERA)
-            if not texto.startswith("{"):
-                print("Respuesta no JSON:", texto[:120])
-                time.sleep(ESPERA * 2)
-                continue
-            return json.loads(texto)
+                raiz = ET.fromstring(r.read())
+            time.sleep(1)
+            return raiz.findall("./channel/item")
         except Exception as e:  # noqa: BLE001
-            print("Error consultando GDELT:", e)
-            time.sleep(ESPERA * 2)
-    return None
-
-
-def serie(datos):
-    """Saca [(fecha, valor)] de una respuesta timelinevolraw."""
-    if not datos or not datos.get("timeline"):
-        return []
-    puntos = datos["timeline"][0].get("data", [])
-    return [(p["date"], int(p.get("value", 0))) for p in puntos]
-
-
-def fecha(s):
-    return datetime.strptime(s[:15], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+            print("Error leyendo", hl, consulta[:40], "->", e)
+            time.sleep(5)
+    return []
 
 
 def clasificar(titulo):
@@ -158,87 +145,99 @@ def clasificar(titulo):
     return "Movilidad humana"
 
 
+def paises_en(titulo):
+    t = " " + titulo.lower() + " "
+    return [p for p, (nombres, _, _) in PAISES.items() if any(n in t for n in nombres)]
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)
     ahora = datetime.now(timezone.utc)
-    q = f"{BASE} {IDIOMAS}"
 
-    # 1. Volumen diario de los últimos 14 días (y comparación con ayer).
-    primera = consultar({"query": q, "mode": "timelinevolraw", "timespan": "14d"})
-    if primera is None:
-        print("GDELT no responde ahora: se mantienen los datos anteriores.")
+    try:
+        with open("datos.json", encoding="utf-8") as f:
+            anterior = json.load(f)
+    except Exception:  # noqa: BLE001
+        anterior = {}
+    historial = anterior.get("historial", {})
+
+    nuevos = 0
+    for ed in EDICIONES:
+        base = BASE_EN if ed[0].startswith("en") else BASE_ES
+        consultas = [base] + [f"{base} {terminos}" for _, terminos, _ in CATEGORIAS]
+        for c in consultas:
+            for it in leer_feed(c, ed):
+                titulo = (it.findtext("title") or "").strip()
+                fuente = it.find("source")
+                medio = fuente.text.strip() if fuente is not None and fuente.text else ""
+                if medio and titulo.endswith(" - " + medio):
+                    titulo = titulo[: -len(" - " + medio)].strip()
+                if not titulo:
+                    continue
+                clave = " ".join(titulo.lower().split())[:90]
+                if clave in historial:
+                    continue
+                try:
+                    fecha = parsedate_to_datetime(it.findtext("pubDate")).astimezone(timezone.utc)
+                except Exception:  # noqa: BLE001
+                    fecha = ahora
+                historial[clave] = {
+                    "t": titulo,
+                    "u": it.findtext("link"),
+                    "m": medio,
+                    "f": fecha.isoformat(),
+                    "c": clasificar(titulo),
+                    "p": paises_en(titulo),
+                    "i": "en" if ed[0].startswith("en") else "es",
+                }
+                nuevos += 1
+    print("Titulares nuevos:", nuevos)
+
+    limite = ahora - timedelta(days=DIAS_HISTORIAL)
+    historial = {k: v for k, v in historial.items()
+                 if datetime.fromisoformat(v["f"]) >= limite}
+    if not historial:
+        print("No llegaron noticias: se mantienen los datos anteriores.")
         return
-    linea = serie(primera)
-    por_dia = Counter()
-    ult24 = prev24 = 0
-    for f, v in linea:
-        d = fecha(f)
-        por_dia[d.strftime("%Y-%m-%d")] += v
-        if d >= ahora - timedelta(hours=24):
-            ult24 += v
-        elif d >= ahora - timedelta(hours=48):
-            prev24 += v
-    dias = [
-        {"fecha": (ahora - timedelta(days=i)).strftime("%Y-%m-%d"),
-         "n": por_dia.get((ahora - timedelta(days=i)).strftime("%Y-%m-%d"), 0)}
-        for i in range(13, -1, -1)
-    ]
 
-    # 2. Cuántas noticias hubo en las últimas 24 h por categoría.
-    cats = []
-    for nombre, terminos, _ in CATEGORIAS:
-        s = serie(consultar({"query": f"{BASE} {terminos} {IDIOMAS}",
-                             "mode": "timelinevolraw", "timespan": "24h"}))
-        cats.append({"nombre": nombre, "n": sum(v for _, v in s)})
+    items = sorted(historial.values(), key=lambda v: v["f"], reverse=True)
+    ult = [v for v in items if datetime.fromisoformat(v["f"]) >= ahora - timedelta(hours=24)]
+    prev = [v for v in items
+            if ahora - timedelta(hours=48) <= datetime.fromisoformat(v["f"]) < ahora - timedelta(hours=24)]
 
-    # 3. Las últimas noticias (titular, medio, enlace).
-    arts = (consultar({"query": q, "mode": "artlist", "maxrecords": "250",
-                       "timespan": "24h", "sort": "datedesc"}) or {}).get("articles", [])
+    por_dia = Counter(v["f"][:10] for v in items)
+    dias = [{"fecha": d, "n": por_dia.get(d, 0)}
+            for d in ((ahora - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(13, -1, -1))]
 
-    noticias, vistos = [], set()
-    menciones = Counter()
-    for a in arts:
-        titulo = (a.get("title") or "").strip()
-        clave = titulo.lower()[:80]
-        if not titulo or clave in vistos:
-            continue
-        vistos.add(clave)
-        t = " " + titulo.lower() + " "
-        for pais, (nombres, _, _) in PAISES.items():
-            if any(n in t for n in nombres):
-                menciones[pais] += 1
-        if len(noticias) < 30:
-            noticias.append({
-                "titulo": titulo,
-                "url": a.get("url"),
-                "medio": a.get("domain"),
-                "pais_medio": a.get("sourcecountry"),
-                "idioma": a.get("language"),
-                "fecha": fecha(a["seendate"]).isoformat() if a.get("seendate") else None,
-                "categoria": clasificar(titulo),
-            })
+    cats = Counter(v["c"] for v in ult)
+    categorias = [{"nombre": n, "n": cats.get(n, 0)} for n, _, _ in CATEGORIAS]
+    categorias.sort(key=lambda c: -c["n"])
 
+    menciones = Counter(p for v in ult for p in v["p"])
     ranking = [{"pais": p, "n": n, "lat": PAISES[p][1], "lon": PAISES[p][2]}
                for p, n in menciones.most_common(12)]
 
-    if not noticias and ult24 == 0:
-        print("GDELT no respondió: se mantienen los datos anteriores.")
-        return
+    noticias = [{
+        "titulo": v["t"], "url": v["u"], "medio": v["m"], "pais_medio": "",
+        "idioma": v["i"], "fecha": v["f"], "categoria": v["c"],
+    } for v in items[:30]]
 
     salida = {
         "actualizado": ahora.isoformat(),
-        "total_24h": ult24,
-        "variacion": round((ult24 - prev24) / prev24 * 100) if prev24 else None,
+        "fuente": "Google News",
+        "total_24h": len(ult),
+        "variacion": round((len(ult) - len(prev)) / len(prev) * 100) if len(prev) >= 20 else None,
         "paises_mencionados": len(menciones),
-        "titulares_analizados": len(vistos),
+        "titulares_analizados": len(ult),
         "dias": dias,
-        "categorias": sorted(cats, key=lambda c: -c["n"]),
+        "categorias": categorias,
         "ranking": ranking,
         "noticias": noticias,
+        "historial": historial,
     }
     with open("datos.json", "w", encoding="utf-8") as f:
-        json.dump(salida, f, ensure_ascii=False, indent=1)
-    print("Listo:", ult24, "noticias en 24 h,", len(noticias), "titulares.")
+        json.dump(salida, f, ensure_ascii=False, separators=(",", ":"))
+    print("Listo:", len(ult), "noticias en 24 h.")
 
 
 if __name__ == "__main__":
