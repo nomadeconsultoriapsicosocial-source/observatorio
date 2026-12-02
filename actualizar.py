@@ -24,6 +24,18 @@ EDICIONES = [  # (idioma, país, ceid)
 ]
 BASE_ES = "(migrantes OR migración OR refugiados OR inmigrantes OR asilo)"
 BASE_EN = "(migrants OR migration OR refugees OR immigrants OR asylum)"
+# Ediciones latinoamericanas extra (solo la búsqueda general), para el filtro Latinoamérica
+EDICIONES_LATAM = [
+    ("es-419", "CL", "CL:es-419"),
+    ("es-419", "MX", "MX:es-419"),
+    ("es-419", "AR", "AR:es-419"),
+    ("es-419", "CO", "CO:es-419"),
+]
+LATAM = {"México", "Guatemala", "Honduras", "Panamá", "Colombia", "Venezuela", "Ecuador",
+         "Perú", "Chile", "Argentina", "Brasil", "Cuba", "Haití", "Bolivia", "Paraguay",
+         "Uruguay", "El Salvador", "Nicaragua", "Costa Rica", "Rep. Dominicana"}
+BASE_LATAM = "(migrantes OR migración OR refugiados OR inmigrantes) (Latinoamérica OR \"América Latina\" OR Chile OR Venezuela OR Colombia OR Perú OR Argentina OR México)"
+
 DIAS_HISTORIAL = 14
 
 CATEGORIAS = [
@@ -78,6 +90,13 @@ PAISES = {
     "Argentina": (["argentina"], -34, -64),
     "Brasil": (["brasil", "brazil"], -10, -52),
     "Cuba": (["cuba"], 21.5, -79),
+    "Bolivia": (["bolivia"], -17, -65),
+    "Paraguay": (["paraguay"], -23.4, -58.4),
+    "Uruguay": (["uruguay"], -32.8, -56),
+    "El Salvador": (["el salvador", "salvadoreñ", "salvadoran"], 13.8, -88.9),
+    "Nicaragua": (["nicaragua"], 12.9, -85.2),
+    "Costa Rica": (["costa rica"], 9.9, -84),
+    "Rep. Dominicana": (["dominicana", "dominican republic"], 18.9, -70.2),
     "Haití": (["haití", "haiti"], 19, -72.5),
     "Canadá": (["canadá", "canada"], 56, -106),
     "España": (["españa", "spain", "canarias", "canary"], 40, -3.7),
@@ -162,10 +181,14 @@ def main():
     historial = anterior.get("historial", {})
 
     nuevos = 0
+    trabajos = []
     for ed in EDICIONES:
         base = BASE_EN if ed[0].startswith("en") else BASE_ES
-        consultas = [base] + [f"{base} {terminos}" for _, terminos, _ in CATEGORIAS]
-        for c in consultas:
+        trabajos += [(ed, c) for c in [base] + [f"{base} {terminos}" for _, terminos, _ in CATEGORIAS]]
+    trabajos += [(ed, c) for ed in EDICIONES_LATAM for c in (BASE_ES, BASE_LATAM)]
+    trabajos += [(EDICIONES[0], BASE_LATAM)]
+    for ed, c in trabajos:
+        if True:
             for it in leer_feed(c, ed):
                 titulo = (it.findtext("title") or "").strip()
                 fuente = it.find("source")
@@ -200,7 +223,18 @@ def main():
         print("No llegaron noticias: se mantienen los datos anteriores.")
         return
 
-    items = sorted(historial.values(), key=lambda v: v["f"], reverse=True)
+    for v in historial.values():  # reclasifica países (por si se agregaron nuevos)
+        v["p"] = paises_en(v["t"])
+    todos = sorted(historial.values(), key=lambda v: v["f"], reverse=True)
+    salida = resumen(todos, ahora)
+    salida["latam"] = resumen([v for v in todos if LATAM & set(v["p"])], ahora)
+    salida.update({"actualizado": ahora.isoformat(), "fuente": "Google News", "historial": historial})
+    with open("datos.json", "w", encoding="utf-8") as f:
+        json.dump(salida, f, ensure_ascii=False, separators=(",", ":"))
+    print("Listo:", salida["total_24h"], "noticias en 24 h;", salida["latam"]["total_24h"], "de Latinoamérica.")
+
+
+def resumen(items, ahora):
     ult = [v for v in items if datetime.fromisoformat(v["f"]) >= ahora - timedelta(hours=24)]
     prev = [v for v in items
             if ahora - timedelta(hours=48) <= datetime.fromisoformat(v["f"]) < ahora - timedelta(hours=24)]
@@ -222,9 +256,7 @@ def main():
         "idioma": v["i"], "fecha": v["f"], "categoria": v["c"],
     } for v in items[:30]]
 
-    salida = {
-        "actualizado": ahora.isoformat(),
-        "fuente": "Google News",
+    return {
         "total_24h": len(ult),
         "variacion": round((len(ult) - len(prev)) / len(prev) * 100) if len(prev) >= 20 else None,
         "paises_mencionados": len(menciones),
@@ -233,11 +265,7 @@ def main():
         "categorias": categorias,
         "ranking": ranking,
         "noticias": noticias,
-        "historial": historial,
     }
-    with open("datos.json", "w", encoding="utf-8") as f:
-        json.dump(salida, f, ensure_ascii=False, separators=(",", ":"))
-    print("Listo:", len(ult), "noticias en 24 h.")
 
 
 if __name__ == "__main__":

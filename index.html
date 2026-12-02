@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Observatorio Nómade de Movilidad Humana</title>
+<title>Observatorio de Movilidad Humana de Nómade</title>
 <meta name="description" content="Noticias del mundo sobre movilidad humana, clasificadas por país y en 11 categorías, actualizadas cada 15 minutos. Un proyecto de Nómade Consultoría Psicosocial.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:ital,wght@0,300;0,400;1,300&family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -62,6 +62,9 @@
   .contacto{margin:48px 0;padding:48px 24px;text-align:center;background:var(--arena);border-radius:22px;display:flex;flex-direction:column;gap:14px;align-items:center}
   footer{border-top:1px solid var(--linea);padding:28px 0;font-size:13px;color:var(--texto);text-align:center}
   section{margin-bottom:20px}
+  .region{display:inline-flex;align-self:flex-start;width:max-content;gap:4px;padding:4px;margin-top:14px;background:var(--arena);border:1px solid var(--linea);border-radius:999px}
+  .region button{font:inherit;font-size:14px;font-weight:600;border:0;background:transparent;color:var(--texto);padding:8px 18px;border-radius:999px;cursor:pointer}
+  .region button.on{background:#fff;color:#6B4F3A;box-shadow:0 1px 3px rgba(107,79,58,.18)}
 </style>
 </head>
 <body>
@@ -70,6 +73,7 @@
     <a href="https://nomadeconsultoria.com" class="marca"><img src="logo.png" alt="Nómade Consultoría Psicosocial" onerror="this.replaceWith(document.createTextNode('Nómade · Consultoría Psicosocial'))"></a>
     <nav>
       <a href="#mapa">Mapa</a><a href="#categorias">Categorías</a><a href="#noticias">Noticias</a><a href="#como">Cómo funciona</a>
+      <a href="#" id="idioma" style="font-weight:600;border:1px solid #EDE3D6;padding:6px 12px;border-radius:999px">EN</a>
       <a href="https://nomadeconsultoria.com" class="btn">Volver a Nómade</a>
     </nav>
   </div>
@@ -77,10 +81,13 @@
 
 <main class="wrap">
   <section class="hero">
-    <span class="eyebrow">Observatorio Nómade · Actualizado cada 15 minutos</span>
-    <h1>Observatorio Nómade de <em>Movilidad Humana</em></h1>
+    <span class="eyebrow">Observatorio de Nómade · Actualizado cada 15 minutos</span>
+    <h1>Observatorio de <em>Movilidad Humana</em> de Nómade</h1>
     <p>Lo que está pasando hoy con las personas que migran, contado a través de la prensa del mundo en español e inglés.</p>
     <span class="estado" id="estado">Cargando datos…</span>
+    <div class="region" id="region" role="group" aria-label="Región">
+      <button type="button" data-r="mundo">Todo el mundo</button><button type="button" data-r="latam">Latinoamérica</button>
+    </div>
   </section>
 
   <section class="kpis">
@@ -142,9 +149,53 @@
   </section>
 </main>
 
-<footer>Observatorio Nómade de Movilidad Humana · <a href="https://nomadeconsultoria.com">Nómade Consultoría Psicosocial</a> · Fuente de titulares: Google News</footer>
+<footer>Observatorio de Movilidad Humana de Nómade · <a href="https://nomadeconsultoria.com">Nómade Consultoría Psicosocial</a> · Fuente de titulares: Google News</footer>
 
 <script>
+const EN_TXT = {
+ 'Mapa':'Map','Categorías':'Categories','Noticias':'News','Cómo funciona':'How it works','Volver a Nómade':'Back to Nómade',
+ 'Observatorio de Nómade · Actualizado cada 15 minutos':'Nómade Observatory · Updated every 15 minutes',
+ 'Lo que está pasando hoy con las personas que migran, contado a través de la prensa del mundo en español e inglés.':'What is happening today with people on the move, told through the world’s press in Spanish and English.',
+ 'Noticias en 24 h':'News in 24 h','Prensa en español e inglés':'Press in Spanish and English','Vs. 24 h anteriores':'Vs. previous 24 h','Variación de la cobertura':'Change in coverage',
+ 'Países mencionados':'Countries mentioned','Tema principal':'Main topic','Categoría con más noticias':'Category with the most news',
+ 'Dónde se mueve el mundo':'Where the world is moving','Tamaño del punto = número de titulares recientes que mencionan ese país.':'Dot size = number of recent headlines mentioning that country.',
+ 'Ranking':'Ranking','Motivos · últimas 24 h':'Drivers · last 24 h','Una noticia puede aparecer en más de una categoría.':'A news item can appear in more than one category.',
+ 'Evolución':'Trend','Hace 14 días':'14 days ago','Hoy':'Today','Noticias sobre movilidad humana publicadas cada día.':'Human mobility news published each day.',
+ 'Últimas noticias':'Latest news',
+ 'Recogemos':'We collect','Cada 15 minutos reunimos titulares de prensa de todo el mundo, en español e inglés, a través de Google News.':'Every 15 minutes we gather press headlines from around the world, in Spanish and English, through Google News.',
+ 'Clasificamos':'We classify','Filtramos lo que trata sobre movilidad humana y lo ordenamos por país y en 11 categorías.':'We filter what is about human mobility and sort it by country and into 11 categories.',
+ 'Miramos con lente psicosocial':'We look through a psychosocial lens','Mostramos lo que cubre la prensa, no la magnitud total de los movimientos, y observamos cómo se habla de quienes migran.':'We show what the press covers, not the full scale of movements, and we look at how people who migrate are talked about.',
+ 'Preparamos análisis a medida sobre movilidad humana para instituciones, ONG y equipos que trabajan con personas migrantes.':'We prepare tailored human mobility analyses for organizations, NGOs and teams working with migrants.',
+ 'Escribir un correo':'Send an email'
+};
+const EN_HTML = {
+ 'h1':'Nómade <em>Human Mobility</em> Observatory',
+ '#mapa h2':'Countries in the <em>headlines</em>','#mapa .card:not(.ancha) h2':'Top 10 <em>countries</em>',
+ '#categorias .ancha h2':'What we talk about when we talk about <em>migration</em>','#categorias .card:not(.ancha) h2':'Day by <em>day</em>',
+ '#noticias h2':'The <em>latest</em>','.contacto h2':'Need a <em>report</em> for your organization?',
+ 'footer':'Nómade Human Mobility Observatory · <a href="https://nomadeconsultoria.com/en/">Nómade Psychosocial Consulting</a> · Headline source: Google News'
+};
+const EN_CAT = {'Leyes y políticas migratorias':'Migration laws and policies','Llegadas y cruces de frontera':'Arrivals and border crossings','Deportaciones y expulsiones':'Deportations and expulsions','Muertes y desapariciones en rutas':'Deaths and disappearances on routes','Desplazamiento por guerra o violencia':'Displacement by war or violence','Economía y migración':'Economy and migration','Xenofobia y discriminación':'Xenophobia and discrimination','Detención y centros de internamiento':'Detention and detention centers','Acogida, integración y solidaridad':'Reception, integration and solidarity','Desplazamiento por clima y desastres':'Climate and disaster displacement','Salud mental y bienestar':'Mental health and wellbeing','General':'General'};
+const EN_PAIS = {'Rep. Dominicana':'Dominican Rep.','Estados Unidos':'United States','México':'Mexico','Panamá':'Panama','Perú':'Peru','Brasil':'Brazil','Haití':'Haiti','Canadá':'Canada','España':'Spain','Italia':'Italy','Grecia':'Greece','Francia':'France','Alemania':'Germany','Reino Unido':'United Kingdom','Polonia':'Poland','Ucrania':'Ukraine','Rusia':'Russia','Turquía':'Türkiye','Marruecos':'Morocco','Argelia':'Algeria','Túnez':'Tunisia','Libia':'Libya','Sudán':'Sudan','Etiopía':'Ethiopia','RD Congo':'DR Congo','Sudáfrica':'South Africa','Siria':'Syria','Líbano':'Lebanon','Gaza / Palestina':'Gaza / Palestine','Irán':'Iran','Afganistán':'Afghanistan','Pakistán':'Pakistan','Japón':'Japan'};
+let LANG = (new URLSearchParams(location.search).get('lang') || (()=>{try{return localStorage.getItem('obs-lang')}catch(e){return null}})() || 'es');
+const tc = x => LANG==='en' ? (EN_CAT[x]||x) : x;
+const tp = x => LANG==='en' ? (EN_PAIS[x]||x) : x;
+function hace2(iso){ if(LANG!=='en') return hace(iso); if(!iso) return ''; const m=Math.round((Date.now()-new Date(iso))/60000);
+  if(m<1) return 'now'; if(m<60) return m+' min ago'; const h=Math.round(m/60); return h<24? h+' h ago' : Math.round(h/24)+' d ago'; }
+function aplicarIdioma(){
+  document.documentElement.lang = LANG;
+  document.getElementById('idioma').textContent = LANG==='en' ? 'ES' : 'EN';
+  if(LANG!=='en') return;
+  document.title = 'Nómade Human Mobility Observatory';
+  document.querySelectorAll('a,span,p,h3,b').forEach(el=>{ if(el.children.length) return; const k=el.textContent.trim(); if(EN_TXT[k]) el.textContent=EN_TXT[k]; });
+  for(const [sel,html] of Object.entries(EN_HTML)){ const el=document.querySelector(sel); if(el) el.innerHTML=html; }
+}
+document.getElementById('idioma').addEventListener('click',e=>{e.preventDefault(); try{localStorage.setItem('obs-lang', LANG==='en'?'es':'en')}catch(_){}
+  const u=new URL(location); u.searchParams.set('lang', LANG==='en'?'es':'en'); location.href=u; });
+aplicarIdioma();
+</script>
+<script>
+
 const fmt = n => n == null ? '–' : n.toLocaleString('es-ES');
 function hace(iso){
   if(!iso) return '';
@@ -156,36 +207,50 @@ function hace(iso){
 }
 function esc(s){ const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
-fetch('datos.json?t=' + Date.now()).then(r => r.json()).then(d => {
-  document.getElementById('estado').textContent = 'Última actualización: ' + hace(d.actualizado) + ' (' + new Date(d.actualizado).toLocaleString('es-ES') + ')';
+let DATOS = null;
+let REGION = new URLSearchParams(location.search).get('region') === 'latam' ? 'latam' : 'mundo';
+document.querySelectorAll('#region button').forEach(b => {
+  if (LANG==='en') b.textContent = b.dataset.r==='latam' ? 'Latin America' : 'Whole world';
+  b.addEventListener('click', () => { REGION = b.dataset.r; const u = new URL(location); if (REGION==='latam') u.searchParams.set('region','latam'); else u.searchParams.delete('region'); history.replaceState(null,'',u); pintar(); });
+});
+function pintar(){
+  document.querySelectorAll('#region button').forEach(b => b.classList.toggle('on', b.dataset.r===REGION));
+  if (!DATOS) return;
+  if (REGION==='latam' && !DATOS.latam) { document.getElementById('estado').textContent = LANG==='en' ? 'The Latin America view will be ready within 15 minutes.' : 'La vista de Latinoamérica estará lista en menos de 15 minutos.'; return; }
+  render(REGION==='latam' ? Object.assign({}, DATOS, DATOS.latam) : DATOS);
+}
+fetch('datos.json?t=' + Date.now()).then(r => r.json()).then(d => { DATOS = d; pintar(); }).catch(() => {
+  document.getElementById('estado').textContent = LANG==='en' ? 'Data is being prepared. Please check back in a few minutes.' : 'Los datos se están preparando. Vuelve en unos minutos.';
+});
+pintar();
+function render(d) {
+  document.getElementById('estado').textContent = (LANG==='en'?'Last update: ':'Última actualización: ') + hace2(d.actualizado) + ' (' + new Date(d.actualizado).toLocaleString(LANG==='en'?'en-GB':'es-ES') + ')';
   document.getElementById('k-total').textContent = fmt(d.total_24h);
   document.getElementById('k-var').textContent = d.variacion == null ? '–' : (d.variacion > 0 ? '+' : '') + d.variacion + ' %';
   document.getElementById('k-paises').textContent = fmt(d.paises_mencionados);
-  document.getElementById('k-tit').textContent = 'En los últimos ' + fmt(d.titulares_analizados) + ' titulares';
-  if (d.categorias && d.categorias.length) document.getElementById('k-tema').textContent = d.categorias[0].nombre;
+  document.getElementById('k-tit').textContent = (LANG==='en' ? 'In the latest ' + fmt(d.titulares_analizados) + ' headlines' : 'En los últimos ' + fmt(d.titulares_analizados) + ' titulares');
+  if (d.categorias && d.categorias.length) document.getElementById('k-tema').textContent = tc(d.categorias[0].nombre);
 
   const max = Math.max(1, ...d.ranking.map(r => r.n));
   document.getElementById('m').innerHTML = d.ranking.map(r => {
     const s = 10 + Math.round(r.n / max * 26);
-    return `<div class="punto" style="left:${(r.lon + 180) / 360 * 100}%;top:${(90 - r.lat) / 180 * 100}%"><i style="width:${s}px;height:${s}px"></i><span>${esc(r.pais)}</span></div>`;
+    return `<div class="punto" style="left:${(r.lon + 180) / 360 * 100}%;top:${(90 - r.lat) / 180 * 100}%"><i style="width:${s}px;height:${s}px"></i><span>${esc(tp(r.pais))}</span></div>`;
   }).join('');
   document.getElementById('ranking').innerHTML = d.ranking.slice(0, 10).map((r, i) =>
-    `<li><div class="lin"><span><span style="color:var(--barra);margin-right:8px">${String(i + 1).padStart(2, '0')}</span>${esc(r.pais)}</span><b>${r.n}</b></div><div class="barra"><div style="width:${r.n / max * 100}%"></div></div></li>`).join('');
+    `<li><div class="lin"><span><span style="color:var(--barra);margin-right:8px">${String(i + 1).padStart(2, '0')}</span>${esc(tp(r.pais))}</span><b>${r.n}</b></div><div class="barra"><div style="width:${r.n / max * 100}%"></div></div></li>`).join('');
 
   const total = d.categorias.reduce((a, c) => a + c.n, 0) || 1;
   const cmax = Math.max(1, ...d.categorias.map(c => c.n));
   document.getElementById('cats').innerHTML = d.categorias.map(c =>
-    `<div class="cat"><span>${esc(c.nombre)}</span><div class="barra"><div style="width:${c.n / cmax * 100}%"></div></div><b>${Math.round(c.n / total * 100)} %</b></div>`).join('');
+    `<div class="cat"><span>${esc(tc(c.nombre))}</span><div class="barra"><div style="width:${c.n / cmax * 100}%"></div></div><b>${Math.round(c.n / total * 100)} %</b></div>`).join('');
 
   const dmax = Math.max(1, ...d.dias.map(x => x.n));
   document.getElementById('dias').innerHTML = d.dias.map(x =>
-    `<div title="${x.fecha}: ${fmt(x.n)} noticias" style="height:${x.n / dmax * 100}%"></div>`).join('');
+    `<div title="${x.fecha}: ${fmt(x.n)} ${LANG==='en'?'news':'noticias'}" style="height:${x.n / dmax * 100}%"></div>`).join('');
 
   document.getElementById('lista').innerHTML = d.noticias.map(n =>
-    `<article class="noticia"><span class="tag">${esc(n.categoria)}</span><div><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.titulo)}</a><small>${esc(n.medio)}${n.pais_medio ? ' · ' + esc(n.pais_medio) : ''} · ${hace(n.fecha)}</small></div></article>`).join('');
-}).catch(() => {
-  document.getElementById('estado').textContent = 'Los datos se están preparando. Vuelve en unos minutos.';
-});
+    `<article class="noticia"><span class="tag">${esc(tc(n.categoria))}</span><div><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.titulo)}</a><small>${esc(n.medio)}${n.pais_medio ? ' · ' + esc(n.pais_medio) : ''} · ${hace2(n.fecha)}</small></div></article>`).join('');
+}
 </script>
 </body>
 </html>
