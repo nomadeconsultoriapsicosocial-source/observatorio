@@ -1,7 +1,8 @@
 """Observatorio Nómade de Movilidad Humana.
 
 Cada 15 minutos (desde GitHub Actions) busca en Google News noticias sobre
-movilidad humana en español e inglés, las clasifica y guarda el resultado en
+movilidad humana en español e inglés (Google News y, para las noticias con
+foto, GDELT), las clasifica y guarda el resultado en
 datos.json para que la página lo lea. Solo usa la biblioteca estándar de
 Python: no hay que instalar nada.
 """
@@ -139,6 +140,75 @@ PAISES = {
 
 
 
+# --- Noticias con foto (GDELT) -------------------------------------------
+# GDELT trae la imagen de portada de cada artículo. Se usa solo para la lista
+# "Lo más reciente"; las cifras, el mapa y las categorías siguen con Google News.
+GDELT = "https://api.gdeltproject.org/api/v2/doc/doc"
+GDELT_CONSULTAS = [
+    ('(migrantes OR migración OR refugiados OR inmigrantes OR "solicitantes de asilo") sourcelang:spanish', "es"),
+    ('(migrants OR migration OR refugees OR immigrants OR "asylum seekers") sourcelang:english', "en"),
+]
+CLAVES_MIGRACION = ["migra", "refugi", "asilo", "exiliad", "desplazad", "deport", "apátrida",
+                    "migrant", "refugee", "asylum", "immigra", "displaced", "stateless"]
+HORAS_FOTO = 48
+
+
+def es_migracion(titulo):
+    t = titulo.lower()
+    return any(k in t for k in CLAVES_MIGRACION)
+
+
+def leer_gdelt(consulta):
+    url = GDELT + "?" + urllib.parse.urlencode({
+        "query": consulta, "mode": "artlist", "maxrecords": "75",
+        "format": "json", "timespan": "1d", "sort": "datedesc"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 ObservatorioNomade/1.0"})
+    for intento in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                texto = r.read().decode("utf-8", "replace")
+            time.sleep(6)  # GDELT pide un máximo de una consulta cada 5 segundos
+            if not texto.strip().startswith("{"):
+                print("GDELT no respondió con datos:", texto[:80])
+                time.sleep(10)
+                continue
+            return json.loads(texto).get("articles", [])
+        except Exception as e:  # noqa: BLE001
+            print("Error leyendo GDELT ->", e)
+            time.sleep(10)
+    return []
+
+
+def noticias_con_foto(anterior, ahora):
+    previas = anterior.get("historial_foto", {})
+    nuevas = 0
+    for consulta, idioma in GDELT_CONSULTAS:
+        for a in leer_gdelt(consulta):
+            titulo = " ".join((a.get("title") or "").split())
+            img = a.get("socialimage") or ""
+            url = a.get("url") or ""
+            if not titulo or not url or not img.startswith("https://") or not es_migracion(titulo):
+                continue
+            clave = titulo.lower()[:90]
+            if clave in previas:
+                continue
+            try:
+                fecha = datetime.strptime(a.get("seendate", ""), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+            except ValueError:
+                fecha = ahora
+            previas[clave] = {"t": titulo, "u": url, "m": a.get("domain", ""), "f": fecha.isoformat(),
+                              "c": clasificar(titulo), "p": paises_en(titulo), "i": idioma, "img": img}
+            nuevas += 1
+    print("Noticias nuevas con foto:", nuevas)
+    limite = ahora - timedelta(hours=HORAS_FOTO)
+    return {k: v for k, v in previas.items() if datetime.fromisoformat(v["f"]) >= limite}
+
+
+def lista_foto(items):
+    return [{"titulo": v["t"], "url": v["u"], "medio": v["m"], "idioma": v["i"], "fecha": v["f"],
+             "categoria": v["c"], "imagen": v["img"]} for v in items[:30]]
+
+
 def leer_feed(consulta, edicion):
     hl, gl, ceid = edicion
     url = RSS + "?" + urllib.parse.urlencode(
@@ -228,7 +298,12 @@ def main():
     todos = sorted(historial.values(), key=lambda v: v["f"], reverse=True)
     salida = resumen(todos, ahora)
     salida["latam"] = resumen([v for v in todos if LATAM & set(v["p"])], ahora)
-    salida.update({"actualizado": ahora.isoformat(), "fuente": "Google News", "historial": historial})
+    foto = noticias_con_foto(anterior, ahora)
+    con_foto = sorted(foto.values(), key=lambda v: v["f"], reverse=True)
+    salida["noticias_foto"] = lista_foto(con_foto)
+    salida["latam"]["noticias_foto"] = lista_foto([v for v in con_foto if LATAM & set(v["p"])])
+    salida.update({"actualizado": ahora.isoformat(), "fuente": "Google News y GDELT",
+                   "historial": historial, "historial_foto": foto})
     with open("datos.json", "w", encoding="utf-8") as f:
         json.dump(salida, f, ensure_ascii=False, separators=(",", ":"))
     print("Listo:", salida["total_24h"], "noticias en 24 h;", salida["latam"]["total_24h"], "de Latinoamérica.")
